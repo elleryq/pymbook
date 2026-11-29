@@ -52,6 +52,8 @@ class BookshelfPreferenceTests(unittest.TestCase):
         self.app.config[config.ENTRY_SHELF_PATH] = self.old_path
         self.app.config.save()
         self.app.state = object()
+        self.app.loading_book = False
+        self.app.shelf_loading = False
 
     def write_book(self, directory, name, title, book_type=b"MTIT"):
         with open(os.path.join(directory, name), "wb") as file_obj:
