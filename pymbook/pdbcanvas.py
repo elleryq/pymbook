@@ -20,7 +20,11 @@
 """PDBCanvas"""
 import logging
 
-from gi.repository import Gdk, GObject
+import gi
+
+gi.require_version("Pango", "1.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gdk, GObject, Pango, PangoCairo
 
 from .pdbwidget import PDBWidget
 from .pageddatasource import PagedDataSource
@@ -79,6 +83,36 @@ class PDBCanvas(PDBWidget):
             self.datasource.current_page=page
             self.redraw_canvas()
 
+    def _get_page_layout(self):
+        rect = self.get_allocation()
+        cell_width, cell_height = self._get_cell_size()
+        x_pos_list = range(
+            rect.width - cell_width * 2, rect.x + cell_width, -cell_width)
+        y_pos_list = range(
+            cell_height, rect.height - cell_height, cell_height)
+        return (
+            rect,
+            cell_width,
+            cell_height,
+            (max(1, len(x_pos_list)), max(1, len(y_pos_list))),
+            (rect.width, rect.height, self.font_name, self.font_size,
+             cell_width, cell_height),
+        )
+
+    def get_page_layout(self):
+        _, _, _, page_dimensions, layout = self._get_page_layout()
+        return page_dimensions, layout
+
+    def _get_cell_size(self):
+        context = self.create_pango_context()
+        font_description = Pango.FontDescription(self.font_name)
+        font_description.set_absolute_size(self.font_size * Pango.SCALE)
+        layout = Pango.Layout.new(context)
+        layout.set_font_description(font_description)
+        layout.set_text("國", -1)
+        width, height = layout.get_pixel_size()
+        return max(1, width), max(1, height)
+
     def do_calc(self):
         current_position = None
         if self.datasource and self.source:
@@ -87,10 +121,8 @@ class PDBCanvas(PDBWidget):
                 page = self.source[current_page]
                 current_position = page[0], page[3]
 
-        # get canvas size
-        rect=self.get_allocation()
-        cell_width = self.font_size + self.font_size // 4
-        cell_height = self.font_size + self.font_size // 3
+        (rect, cell_width, cell_height,
+         (columns_in_page, glyphs_in_column), layout) = self._get_page_layout()
         if rect.width <= cell_width * 2 or rect.height <= cell_height:
             return
 
@@ -98,9 +130,6 @@ class PDBCanvas(PDBWidget):
             rect.width - cell_width * 2, rect.x + cell_width, -cell_width)
         self.y_pos_list = range(
             cell_height, rect.height - cell_height, cell_height)
-        columns_in_page = max(1, len(self.x_pos_list))
-        glyphs_in_column = max(1, len(self.y_pos_list))
-        layout = (rect.width, rect.height, self.font_size)
         if (self.precomputed_pages is not None and
                 self.precomputed_layout == layout):
             self.source = self.precomputed_pages
@@ -156,8 +185,10 @@ class PDBCanvas(PDBWidget):
         # draw text
         cx.save()
         cx.set_source_rgb( 0, 0, 0 )
-        cx.select_font_face(self.font_name)
-        cx.set_font_size(self.font_size)
+        font_description = Pango.FontDescription(self.font_name)
+        font_description.set_absolute_size(self.font_size * Pango.SCALE)
+        text_layout = PangoCairo.create_layout(cx)
+        text_layout.set_font_description(font_description)
         page = self.datasource.get_current_page()[2]
         col = 0
         for x in self.x_pos_list:
@@ -168,8 +199,10 @@ class PDBCanvas(PDBWidget):
             for y in self.y_pos_list:
                 if pos>=len(column):
                     break
-                cx.move_to( x, y )
-                cx.show_text(column[pos])
+                text_layout.set_text(column[pos], -1)
+                baseline = text_layout.get_baseline() / Pango.SCALE
+                cx.move_to(x, y - baseline)
+                PangoCairo.show_layout(cx, text_layout)
                 pos = pos+1
             col = col+1
         
