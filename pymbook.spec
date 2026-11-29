@@ -38,6 +38,7 @@ rm -rf %{buildroot}
 %defattr(-,root,root)
 %doc COPYING
 %{_bindir}/%{name}
+%{_bindir}/%{name}-make
 %{python3_sitelib}/*
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/*/*/%{name}*.png
