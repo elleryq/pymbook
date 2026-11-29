@@ -184,6 +184,8 @@ class MainWindow:
 
         font = "%s %d" % (self.config[config.ENTRY_FONT_NAME],
                           self.config[config.ENTRY_FONT_SIZE])
+        line_spacing = self.config[config.ENTRY_LINE_SPACING]
+        character_spacing = self.config[config.ENTRY_CHARACTER_SPACING]
 
         # Add bookshelf tab
         self.bookshelf = BookshelfWidget(
@@ -211,6 +213,7 @@ class MainWindow:
         self.pdb_canvas = PDBCanvas()
         frame = Gtk.Frame()
         self.pdb_canvas.set_font(font)
+        self.pdb_canvas.set_spacing(line_spacing, character_spacing)
         frame.add(self.pdb_canvas)
         label = Gtk.Label(_("Text"))
         self.notebook.append_page(frame, label)
@@ -592,10 +595,23 @@ class MainWindow:
         shelf_path = os.path.expanduser(
             self.config[config.ENTRY_SHELF_PATH])
         chooser_btn.set_current_folder(shelf_path)
+        line_spacing_spin = builder.get_object("line_spacing_spin")
+        character_spacing_spin = builder.get_object("character_spacing_spin")
+        line_spacing_spin.set_value(
+            self.config[config.ENTRY_LINE_SPACING])
+        character_spacing_spin.set_value(
+            self.config[config.ENTRY_CHARACTER_SPACING])
 
         result = pref_dlg.run()
         # OK
         if result == Gtk.ResponseType.OK:
+            line_spacing = int(line_spacing_spin.get_value())
+            character_spacing = int(character_spacing_spin.get_value())
+            self.config[config.ENTRY_LINE_SPACING] = line_spacing
+            self.config[config.ENTRY_CHARACTER_SPACING] = character_spacing
+            pdb_canvas = getattr(self, "pdb_canvas", None)
+            if pdb_canvas is not None:
+                pdb_canvas.set_spacing(line_spacing, character_spacing)
             selected_path = chooser_btn.get_filename()
             if selected_path and selected_path != shelf_path:
                 try:
@@ -614,7 +630,7 @@ class MainWindow:
                     dialog.destroy()
                 else:
                     self.config[config.ENTRY_SHELF_PATH] = selected_path
-                    self.config.save()
+        self.config.save()
         pref_dlg.destroy()
 
     def act_shelf_activate_cb(self, b):

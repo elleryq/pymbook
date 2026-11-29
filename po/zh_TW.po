@@ -162,6 +162,14 @@ msgstr "選擇路徑"
 msgid "The bookshelf path:"
 msgstr "書櫃所在路徑："
 
+#: ../pymbooklib/preference_dialog.glade.h:5
+msgid "Line spacing:"
+msgstr "行距："
+
+#: ../pymbooklib/preference_dialog.glade.h:6
+msgid "Character spacing:"
+msgstr "字距："
+
 #~ msgid "gtk-about"
 #~ msgstr "關於"
 

@@ -53,6 +53,7 @@ class BookshelfPreferenceTests(unittest.TestCase):
         self.app.config.load()
         self.app.config[config.ENTRY_SHELF_PATH] = self.old_path
         self.app.config.save()
+        self.app.pdb_canvas = MagicMock()
         self.app.state = object()
         self.app.loading_book = False
         self.app.shelf_loading = False
@@ -61,14 +62,21 @@ class BookshelfPreferenceTests(unittest.TestCase):
         with open(os.path.join(directory, name), "wb") as file_obj:
             file_obj.write(build_book(book_type, title, ["Chapter"], ["Text"]))
 
-    def change_preference(self, path, response):
+    def change_preference(self, path, response,
+                          line_spacing=12, character_spacing=8):
         dialog = MagicMock()
         dialog.run.return_value = response
         chooser = MagicMock()
         chooser.get_filename.return_value = path
+        line_spin = MagicMock()
+        line_spin.get_value.return_value = line_spacing
+        character_spin = MagicMock()
+        character_spin.get_value.return_value = character_spacing
         builder = MagicMock()
         builder.get_object.side_effect = lambda name: {
             "dialog1": dialog, "filechooserbutton1": chooser,
+            "line_spacing_spin": line_spin,
+            "character_spacing_spin": character_spin,
         }[name]
         with patch.object(mainwindow.Gtk, "Builder", return_value=builder):
             self.app.act_preference_activate_cb(None)
@@ -118,6 +126,21 @@ class BookshelfPreferenceTests(unittest.TestCase):
         self.assertEqual(self.app.config[config.ENTRY_SHELF_PATH], self.old_path)
         self.assertEqual(self.shelf.books, [
             ("Old", os.path.join(self.old_path, "old.pdb"))])
+
+    def test_spacing_preferences_are_applied_and_persisted(self):
+        self.change_preference(
+            self.old_path, Gtk.ResponseType.OK,
+            line_spacing=20, character_spacing=10)
+
+        self.assertEqual(self.app.config[config.ENTRY_LINE_SPACING], 20)
+        self.assertEqual(
+            self.app.config[config.ENTRY_CHARACTER_SPACING], 10)
+        self.app.pdb_canvas.set_spacing.assert_called_once_with(20, 10)
+
+        saved = config.Config(self.app.config.filename)
+        saved.load()
+        self.assertEqual(saved[config.ENTRY_LINE_SPACING], 20)
+        self.assertEqual(saved[config.ENTRY_CHARACTER_SPACING], 10)
 
     def test_shelf_path_expands_home_directory(self):
         with patch.dict(os.environ, {"HOME": self.temp.name}):

@@ -156,3 +156,11 @@ msgstr ""
 #: ../pymbooklib/preference_dialog.glade.h:4
 msgid "The bookshelf path:"
 msgstr ""
+
+#: ../pymbooklib/preference_dialog.glade.h:5
+msgid "Line spacing:"
+msgstr ""
+
+#: ../pymbooklib/preference_dialog.glade.h:6
+msgid "Character spacing:"
+msgstr ""

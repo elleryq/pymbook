@@ -124,6 +124,31 @@ class PDBCanvasResizeTests(unittest.TestCase):
         convert.assert_called_once()
         self.assertIsNot(canvas.source, pages)
 
+    def test_spacing_changes_page_layout_and_glyph_cells(self):
+        initialized, _ = Gtk.init_check([])
+        if not initialized:
+            self.skipTest("No GTK display is available")
+
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        canvas = PDBCanvas()
+        canvas.set_size_request(640, 480)
+        window.add(canvas)
+        window.show_all()
+        self.settle_gtk()
+
+        _, original_layout = canvas.get_page_layout()
+        base_width, base_height = canvas._get_cell_size()
+        canvas.set_spacing(20, 10)
+        _, spaced_layout = canvas.get_page_layout()
+        spaced_width, spaced_height = canvas._get_cell_size()
+
+        self.assertEqual(spaced_layout[4], 20)
+        self.assertEqual(spaced_layout[5], 10)
+        self.assertGreater(spaced_width, base_width)
+        self.assertGreater(spaced_height, base_height)
+        self.assertNotEqual(original_layout, spaced_layout)
+
     def test_expose_renders_each_glyph_with_pango(self):
         import cairo
 
