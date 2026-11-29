@@ -26,7 +26,9 @@ from gi.repository import Gtk
 from pymbook.mainwindow import MainWindow
 
 
-def main(arg):
+def main(arg=None):
+    if arg is None:
+        arg = sys.argv[1:]
     if len(arg) > 0:
         window = MainWindow(arg[0])
     else:

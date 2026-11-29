@@ -78,6 +78,7 @@ setup(
     entry_points={
         "console_scripts": [
             "pymbook=pymbook.__main__:main",
+            "pymbook-make=pymbook.maker:main",
         ],
     },
     packages=["pymbook"],
