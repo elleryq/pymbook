@@ -9,7 +9,7 @@
 - The application requires Python 3.8+, GTK 3, PyGObject and Pycairo.
 - Run from the repository root with `python3 -m pymbook [path/to/book.pdb]`. The optional argument opens a PDB/uPDB book at startup.
 - Install from source with `python3 -m pip install .`. Building translations and the desktop entry requires `msgfmt` and `intltool-merge`.
-- `setup.py` declares the installed `pymbook` console command, but its entry point currently requires an argument that the generated command does not pass.
+- After installation, run `pymbook [path/to/book.pdb]`; the book path is optional.
 - Run tests with `python3 -m unittest discover -v`; run one parser test with `python3 -m unittest tests.test_pdb.PDBFileTests.test_reads_cp950_pdb_metadata_and_chapters -v`.
 - For a parser smoke check on one book, run `python3 -m pymbook.pdb path/to/book.pdb [chapter-number]`.
 
