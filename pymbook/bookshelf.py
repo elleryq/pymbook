@@ -35,9 +35,9 @@ class BookshelfWidget(CustomDrawingArea):
                                       GObject.TYPE_NONE,
                                       (GObject.TYPE_INT,)))
 
-    def __init__( self, shelf_path ):
+    def __init__( self, shelf_path, books=None ):
         super(BookshelfWidget, self).__init__()
-        self.books = find_pdbs( shelf_path )
+        self.books = find_pdbs(shelf_path) if books is None else books
 
         self.connect("draw", self.expose)
         self.connect("scroll-event", self.scroll_event)
@@ -50,7 +50,10 @@ class BookshelfWidget(CustomDrawingArea):
         return (self.font_size * 2, self.font_size + self.font_size // 3)
 
     def reload(self, shelf_path):
-        self.books = find_pdbs(shelf_path, strict=True)
+        self.set_books(find_pdbs(shelf_path, strict=True))
+
+    def set_books(self, books):
+        self.books = books
         self.do_calc()
         self.redraw_canvas()
 

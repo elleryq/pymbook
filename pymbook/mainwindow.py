@@ -19,14 +19,14 @@
 """MainWindow"""
 import os
 import logging
+import threading
 
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gio, Gtk
+from gi.repository import Gio, GLib, Gtk
 
 from . import pdb
 from . import config, version
-from .pdb import PDBException
 from .version import APP_NAME, APP_VERSION, APP_COMMENT, APP_AUTHORS
 from .pdbcontents import PDBContents
 from .pdbcanvas import PDBCanvas
@@ -36,23 +36,25 @@ from .state import (
     State, ReadingState,
 )
 from .translation import _
-from .utils import get_font_tuple, convert_pdb_to_pages
+from .utils import find_pdbs, get_font_tuple, convert_pdb_to_pages
 
 
 class MainWindow:
     """MainWindow"""
     def __init__(self, filename=None):
+        self.requested_filename = filename
         self.chapter = -1
         self.page = -1
         self.pdb_filename = None
         self.pdb = None
         self.pref_dlg = None
+        self.loading_count = 0
+        self.loading_book = False
+        self.shelf_loading = True
         self.config = config.Config()
         self.config.load()
         self.initialize_logging()
         self.initialize_component()
-        if filename and self.open_pdb(filename):
-            self.pdb_filename = filename
 
     def initialize_logging(self):
         import time
@@ -110,23 +112,44 @@ class MainWindow:
         State.config = self.config
         State.window = self
 
-        self.state = None
+        if self.requested_filename:
+            self.state = ShelfState().enter()
+            self._start_book_load(
+                self.requested_filename, self._requested_book_loaded)
+            return
 
-        if self.config[config.ENTRY_STATE]:
-            self.state = self.create_state_from_name(
-                self.config[config.ENTRY_STATE])
-
+        self.state = self.create_state_from_name(
+            self.config[config.ENTRY_STATE])
         if not self.state:
             self.state = ShelfState()
 
-        try:
+        if isinstance(self.state, ShelfState):
             self.state.load()
-        except Exception as e:
-            logging.warning(e)
-            logging.info("Fallback to ShelfState")
-            self.state = ShelfState()
-            self.state.load()
+            self.state.enter()
+            return
+
+        filename = self.config[config.ENTRY_CURRENT_PDB]
+        if not filename or filename == "None":
+            self._fallback_to_shelf()
+            return
+        state = self.state
+        self._start_book_load(
+            filename, lambda data, error: self._restored_book_loaded(
+                data, error, state))
+
+    def _fallback_to_shelf(self):
+        logging.info("Fallback to ShelfState")
+        self.state = ShelfState()
+        self.state.load()
         self.state.enter()
+
+    def _initialize_data(self):
+        self._run_background(
+            lambda: find_pdbs(
+                self.config[config.ENTRY_SHELF_PATH], strict=True),
+            self._shelf_loaded)
+        self.restore_state()
+        return GLib.SOURCE_REMOVE
 
     def initialize_component(self):
         builder = Gtk.Builder()
@@ -148,7 +171,12 @@ class MainWindow:
         self.btn_return = builder.get_object("btn_return")
 
         self.act_quit = builder.get_object("act_quit")
+        self.act_open = builder.get_object("act_open")
+        self.act_preference = builder.get_object("act_preference")
+        self.act_preference.set_sensitive(False)
         self.notebook = builder.get_object("notebook1")
+        self.loading_box = builder.get_object("loading_box")
+        self.loading_spinner = builder.get_object("loading_spinner")
 
         # Recent files
         self.initialize_recent_files(builder)
@@ -157,7 +185,9 @@ class MainWindow:
                           self.config[config.ENTRY_FONT_SIZE])
 
         # Add bookshelf tab
-        self.bookshelf = BookshelfWidget(self.config[config.ENTRY_SHELF_PATH])
+        self.bookshelf = BookshelfWidget(
+            self.config[config.ENTRY_SHELF_PATH], books=[])
+        self.bookshelf.set_sensitive(False)
         self.bookshelf.set_font(font)
         frame = Gtk.Frame()
         frame.show()
@@ -187,8 +217,6 @@ class MainWindow:
         self.pdb_canvas.show()
         frame.show()
 
-        self.restore_state()
-
         # connect signals
         self.bookshelf.connect(
             "book_selected", self.bookshelf_book_selected_cb)
@@ -199,28 +227,118 @@ class MainWindow:
 
         builder.connect_signals(self)
         self.window.show()
+        GLib.idle_add(self._initialize_data)
 
-    def open_pdb(self, pdb_filename):
+    def _run_background(self, work, finished):
+        self.loading_count += 1
+        self.loading_box.show()
+        self.loading_spinner.start()
+
+        def run():
+            try:
+                result = work()
+            except Exception as error:
+                logging.exception("Background loading failed")
+                GLib.idle_add(
+                    self._finish_background, finished, None, error)
+            else:
+                GLib.idle_add(
+                    self._finish_background, finished, result, None)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _finish_background(self, finished, result, error):
+        self.loading_count -= 1
         try:
-            self.pdb = pdb.PDBFile(pdb_filename).parse()
-            self.pdb_contents.set_pdb(self.pdb)
-            self.pdb_contents.redraw_canvas()
-            self.pdb_canvas.set_pdb(self.pdb)
-            self.pdb_canvas.redraw_canvas()
-        except PDBException as ex:
-            logging.error("Cannot open specified pdb: %s", repr(ex))
+            finished(result, error)
+        finally:
+            if self.loading_count == 0:
+                self.loading_spinner.stop()
+                self.loading_box.hide()
+        return GLib.SOURCE_REMOVE
+
+    def _shelf_loaded(self, books, error):
+        self.shelf_loading = False
+        self.act_preference.set_sensitive(not self.loading_book)
+        self.bookshelf.set_sensitive(not self.loading_book)
+        if error:
+            logging.error("Cannot read bookshelf folder: %s", error)
             dialog = Gtk.MessageDialog(
                 parent=self.window,
                 flags=Gtk.DialogFlags.MODAL,
                 message_type=Gtk.MessageType.ERROR,
                 buttons=Gtk.ButtonsType.CLOSE,
-                text=_("Cannot open specified pdb."))
-            result = dialog.run()
+                text=_("Cannot read the bookshelf folder."))
+            dialog.format_secondary_text(str(error))
+            dialog.run()
             dialog.destroy()
-            return False
-        except Exception as ex:
-            logging.exception("Cannot open specified pdb: %s", ex)
-            return False
+            return
+        self.bookshelf.set_books(books)
+
+    def _book_layout(self):
+        rect = self.pdb_canvas.get_allocation()
+        font_size = self.pdb_canvas.font_size
+        cell_width = font_size + font_size // 4
+        cell_height = font_size + font_size // 3
+        columns = max(1, len(range(
+            rect.width - cell_width * 2, rect.x + cell_width, -cell_width)))
+        glyphs = max(1, len(range(
+            cell_height, rect.height - cell_height, cell_height)))
+        return (columns, glyphs), (rect.width, rect.height, font_size)
+
+    def _load_book_data(self, filename, page_dimensions, layout):
+        book = pdb.PDBFile(filename).parse()
+        pages = convert_pdb_to_pages(book, *page_dimensions)
+        return book, pages, layout
+
+    def _start_book_load(self, filename, finished):
+        if self.loading_book:
+            return
+        self.loading_book = True
+        self.act_open.set_sensitive(False)
+        self.bookshelf.set_sensitive(False)
+        page_dimensions, layout = self._book_layout()
+
+        def complete(data, error):
+            if error is None:
+                page_dimensions, layout = self._book_layout()
+                if data[2] != layout:
+                    self._run_background(
+                        lambda: self._load_book_data(
+                            filename, page_dimensions, layout),
+                        complete)
+                    return
+            self.loading_book = False
+            self.act_open.set_sensitive(True)
+            self.act_preference.set_sensitive(not self.shelf_loading)
+            self.bookshelf.set_sensitive(not self.shelf_loading)
+            if error:
+                self._show_book_error(error)
+            finished(data, error)
+
+        self._run_background(
+            lambda: self._load_book_data(filename, page_dimensions, layout),
+            complete)
+
+    def _show_book_error(self, error):
+        logging.error("Cannot open specified pdb: %s", repr(error))
+        dialog = Gtk.MessageDialog(
+            parent=self.window,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text=_("Cannot open specified pdb."))
+        dialog.format_secondary_text(str(error))
+        dialog.run()
+        dialog.destroy()
+
+    def _install_pdb(self, pdb_filename, book_data):
+        self.pdb, pages, layout = book_data
+        self.pdb_filename = pdb_filename
+        self.pdb_contents.set_pdb(self.pdb)
+        self.pdb_contents.redraw_canvas()
+        self.pdb_canvas.set_pdb(self.pdb, pages, layout)
+        self.pdb_canvas.redraw_canvas()
         self.window.set_title("%s - %s" % (APP_NAME, self.pdb.book_name))
         uri = Gio.File.new_for_path(pdb_filename).get_uri()
         recent_data = Gtk.RecentData()
@@ -229,29 +347,67 @@ class MainWindow:
         recent_data.app_exec = "pymbook %u"
         recent_data.display_name = self.pdb.book_name
         self.recent.add_full(uri, recent_data)
+
+    def _requested_book_loaded(self, data, error):
+        if error:
+            self.state = ShelfState().enter()
+            return
+        self._install_pdb(self.requested_filename, data)
+        self.state = ContentState().enter()
+
+    def _restored_book_loaded(self, data, error, state):
+        if error:
+            self._fallback_to_shelf()
+            return
+        self._install_pdb(self.config[config.ENTRY_CURRENT_PDB], data)
+        try:
+            state.load()
+        except Exception as exception:
+            logging.warning(exception)
+            self._fallback_to_shelf()
+            return
+        self.state = state.enter()
+
+    def open_pdb(self, pdb_filename):
+        try:
+            page_dimensions, layout = self._book_layout()
+            data = self._load_book_data(pdb_filename, page_dimensions, layout)
+        except Exception as ex:
+            self._show_book_error(ex)
+            return False
+        self._install_pdb(pdb_filename, data)
         return True
 
     def leave(self):
         rect = self.window.get_allocation()
         self.config[config.ENTRY_WIDTH] = rect.width
         self.config[config.ENTRY_HEIGHT] = rect.height
-        self.config[config.ENTRY_CURRENT_PDB] = self.pdb_filename
+        if not self.loading_book:
+            self.config[config.ENTRY_CURRENT_PDB] = self.pdb_filename
         self.config.save()
         Gtk.main_quit()
 
     def window1_delete_event_cb(self, widget, event, data=None):
-        self.state.save()
+        if not self.loading_book:
+            self.state.save()
         self.act_quit.activate()
 
     def select_recent_cb(self, menu):
+        if self.loading_book:
+            return
         uri = menu.get_current_item().get_uri()
         filename = Gio.File.new_for_uri(uri).get_path()
         if not filename:
             logging.error("Cannot read local path from recent URI: %s", uri)
             return
-        if self.open_pdb(filename):
-            self.pdb_filename = filename
+
+        def loaded(data, error):
+            if error:
+                return
+            self._install_pdb(filename, data)
             self.state = ContentState().enter()
+
+        self._start_book_load(filename, loaded)
 
     def act_quit_activate_cb(self, b):
         self.leave()
@@ -267,6 +423,8 @@ class MainWindow:
         dialog.destroy()
 
     def act_open_activate_cb(self, b):
+        if self.loading_book:
+            return
         dialog = Gtk.FileChooserDialog(
             title=_("Open..."),
             parent=None,
@@ -284,15 +442,23 @@ class MainWindow:
 
         response = dialog.run()
         if response == Gtk.ResponseType.OK:
-            self.pdb_filename = dialog.get_filename()
-            if self.open_pdb(self.pdb_filename):
+            filename = dialog.get_filename()
+
+            def loaded(data, error):
+                if error:
+                    return
+                self._install_pdb(filename, data)
                 self.state = ContentState().enter()
                 self.state.save()
+
+            self._start_book_load(filename, loaded)
         elif response == Gtk.ResponseType.CANCEL:
             pass
         dialog.destroy()
 
     def act_font_activate_cb(self, b):
+        if self.loading_book:
+            return
         dialog = Gtk.FontChooserDialog(_("Choose font"), None)
         dialog.set_default_response(Gtk.ResponseType.OK)
         dialog.set_font("%s %d" % (self.config[config.ENTRY_FONT_NAME],
@@ -316,6 +482,8 @@ class MainWindow:
         self.state.save()
 
     def act_preference_activate_cb(self, b):
+        if self.loading_book or self.shelf_loading:
+            return
         try:
             builder = Gtk.Builder()
             builder.set_translation_domain(APP_NAME)
@@ -421,6 +589,8 @@ class MainWindow:
         self.state.save()
 
     def bookshelf_book_selected_cb(self, widget, book):
+        if self.loading_book:
+            return
         if book == -1:
             dialog = Gtk.MessageDialog(
                 parent=self.window,
@@ -434,12 +604,15 @@ class MainWindow:
 
         book_name, pdb_filename = self.bookshelf.get_book(book)
         logging.debug("(%s, %s) is selected" % (book_name, pdb_filename))
-        if self.open_pdb(pdb_filename):
-            self.pdb_filename = pdb_filename
-            self.pdb_contents.set_pdb(self.pdb)
-            self.pdb_contents.redraw_canvas()
+
+        def loaded(data, error):
+            if error:
+                return
+            self._install_pdb(pdb_filename, data)
             self.state = ContentState().enter()
             self.state.save()
+
+        self._start_book_load(pdb_filename, loaded)
 
     def pdb_canvas_tell_callback(self, widget, chapter, page):
         self.chapter = chapter

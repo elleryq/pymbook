@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 try:
     import gi
@@ -75,3 +76,27 @@ class PDBCanvasResizeTests(unittest.TestCase):
             self.assertGreater(following_pages[0], text_offset)
         else:
             self.assertLess(text_offset, len(book.chapter(chapter)))
+
+    def test_set_pdb_uses_pages_precomputed_for_the_current_layout(self):
+        initialized, _ = Gtk.init_check([])
+        if not initialized:
+            self.skipTest("No GTK display is available")
+
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        canvas = PDBCanvas()
+        canvas.set_size_request(640, 480)
+        window.add(canvas)
+        window.show_all()
+        self.settle_gtk()
+
+        book = LongBook()
+        rect = canvas.get_allocation()
+        pages = [(0, 0, [["cached"]], 0)]
+        layout = (rect.width, rect.height, canvas.font_size)
+        with patch("pymbook.pdbcanvas.convert_pdb_to_pages") as convert:
+            canvas.set_pdb(book, pages, layout)
+
+        convert.assert_not_called()
+        self.assertIs(canvas.source, pages)
+        self.assertEqual(canvas.datasource.get_current_page(), pages[0])
