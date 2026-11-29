@@ -45,6 +45,8 @@ class BookshelfPreferenceTests(unittest.TestCase):
             Gtk.main_iteration()
 
         self.app = mainwindow.MainWindow.__new__(mainwindow.MainWindow)
+        self.app.loading_book = False
+        self.app.shelf_loading = False
         self.app.window = self.window
         self.app.bookshelf = self.shelf
         self.app.config = config.Config(os.path.join(self.temp.name, "config"))
