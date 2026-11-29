@@ -9,6 +9,18 @@ pymbook 是一個以 GTK 桌面環境執行的電子書閱讀器，主要用來�
 
 目前不支援 EPUB、PDF 或其他電子書格式。書籍檔案不包含在此原始碼中。
 
+## 從 Markdown 製作 uPDB
+
+安裝後可使用命令列工具製作 Unicode uPDB：
+
+```sh
+pymbook-make input.md output.updb --title "書名"
+```
+
+也可在 pymbook 的「檔案」選單選擇「Create uPDB from Markdown」。Markdown 的
+第一層及第二層標題（`#` 與 `##`）會分別成為章節起點及章節標題；沒有標題的
+Markdown 則會使用指定書名作為唯一章節標題。
+
 ## 執行需求
 
 執行前需安裝：

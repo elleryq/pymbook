@@ -26,6 +26,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, GLib, Gtk
 
 from . import pdb
+from . import maker
 from . import config, version
 from .version import APP_NAME, APP_VERSION, APP_COMMENT, APP_AUTHORS
 from .pdbcontents import PDBContents
@@ -447,6 +448,107 @@ class MainWindow:
         elif response == Gtk.ResponseType.CANCEL:
             pass
         dialog.destroy()
+
+    def act_make_updb_activate_cb(self, b):
+        input_dialog = Gtk.FileChooserDialog(
+            title=_("Create uPDB from Markdown"),
+            parent=self.window,
+            action=Gtk.FileChooserAction.OPEN,
+            buttons=(
+                Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                Gtk.STOCK_OPEN, Gtk.ResponseType.OK))
+        markdown_filter = Gtk.FileFilter()
+        markdown_filter.set_name(_("Markdown files"))
+        markdown_filter.add_mime_type("text/markdown")
+        markdown_filter.add_pattern("*.md")
+        markdown_filter.add_pattern("*.markdown")
+        input_dialog.add_filter(markdown_filter)
+
+        response = input_dialog.run()
+        markdown_filename = input_dialog.get_filename() \
+            if response == Gtk.ResponseType.OK else None
+        input_dialog.destroy()
+        if not markdown_filename:
+            return
+
+        title_dialog = Gtk.Dialog(
+            title=_("Create uPDB"),
+            parent=self.window,
+            flags=Gtk.DialogFlags.MODAL)
+        title_dialog.add_button(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL)
+        title_dialog.add_button(Gtk.STOCK_OK, Gtk.ResponseType.OK)
+        title_dialog.set_default_response(Gtk.ResponseType.OK)
+        content = title_dialog.get_content_area()
+        content.set_spacing(6)
+        content.set_border_width(8)
+        label = Gtk.Label(label=_("Book title:"))
+        label.set_xalign(0)
+        title_entry = Gtk.Entry()
+        title_entry.set_text(os.path.splitext(
+            os.path.basename(markdown_filename))[0])
+        content.pack_start(label, False, False, 0)
+        content.pack_start(title_entry, False, False, 0)
+        title_dialog.show_all()
+
+        response = title_dialog.run()
+        book_title = title_entry.get_text().strip() \
+            if response == Gtk.ResponseType.OK else ""
+        title_dialog.destroy()
+        if not book_title:
+            return
+
+        output_dialog = Gtk.FileChooserDialog(
+            title=_("Save uPDB"),
+            parent=self.window,
+            action=Gtk.FileChooserAction.SAVE,
+            buttons=(
+                Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                Gtk.STOCK_SAVE, Gtk.ResponseType.OK))
+        output_dialog.set_do_overwrite_confirmation(True)
+        output_dialog.set_current_name(book_title + ".updb")
+        output_filter = Gtk.FileFilter()
+        output_filter.set_name(_("uPDB files"))
+        output_filter.add_pattern("*.updb")
+        output_dialog.add_filter(output_filter)
+
+        response = output_dialog.run()
+        output_filename = output_dialog.get_filename() \
+            if response == Gtk.ResponseType.OK else None
+        output_dialog.destroy()
+        if not output_filename:
+            return
+        if not output_filename.lower().endswith(".updb"):
+            output_filename += ".updb"
+
+        def create_book():
+            with open(markdown_filename, "r", encoding="utf-8") as file_obj:
+                markdown_text = file_obj.read()
+            return maker.markdown_to_updb(
+                markdown_text, output_filename, book_title)
+
+        def finished(output, error):
+            if error:
+                dialog = Gtk.MessageDialog(
+                    parent=self.window,
+                    flags=Gtk.DialogFlags.MODAL,
+                    message_type=Gtk.MessageType.ERROR,
+                    buttons=Gtk.ButtonsType.CLOSE,
+                    text=_("Cannot create the uPDB ebook."))
+                dialog.format_secondary_text(str(error))
+                dialog.run()
+                dialog.destroy()
+                return
+            dialog = Gtk.MessageDialog(
+                parent=self.window,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.INFO,
+                buttons=Gtk.ButtonsType.CLOSE,
+                text=_("uPDB ebook created."),
+                secondary_text=output)
+            dialog.run()
+            dialog.destroy()
+
+        self._run_background(create_book, finished)
 
     def act_font_activate_cb(self, b):
         if self.loading_book:
