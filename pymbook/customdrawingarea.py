@@ -31,7 +31,7 @@ class CustomDrawingArea(Gtk.DrawingArea):
     font_name = '文泉驛微米黑'
     font_size = 16
     line_spacing = 12
-    character_spacing = 8
+    character_spacing = -2
 
     def __init__( self ):
         super(CustomDrawingArea, self).__init__()
@@ -54,7 +54,7 @@ class CustomDrawingArea(Gtk.DrawingArea):
 
     def set_spacing(self, line_spacing, character_spacing):
         self.line_spacing = max(0, int(line_spacing))
-        self.character_spacing = max(0, int(character_spacing))
+        self.character_spacing = int(character_spacing)
 
     def redraw_canvas(self):
         self.queue_draw()

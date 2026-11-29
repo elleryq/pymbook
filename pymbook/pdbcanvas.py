@@ -64,6 +64,7 @@ class PDBCanvas(PDBWidget):
         super(PDBCanvas, self).set_spacing(line_spacing, character_spacing)
         if self.pdb:
             self.do_calc()
+            self.redraw_canvas()
 
     def set_chapter(self, chapter):
         self.chapter=chapter
@@ -117,8 +118,10 @@ class PDBCanvas(PDBWidget):
         layout.set_font_description(font_description)
         layout.set_text("國", -1)
         width, height = layout.get_pixel_size()
+        # Keep the first glyph's layout box inside the canvas.
+        baseline = (layout.get_baseline() + Pango.SCALE - 1) // Pango.SCALE
         return (max(1, width + self.line_spacing),
-                max(1, height + self.character_spacing))
+                max(1, baseline, height + self.character_spacing))
 
     def do_calc(self):
         current_position = None

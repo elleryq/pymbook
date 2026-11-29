@@ -63,7 +63,7 @@ class BookshelfPreferenceTests(unittest.TestCase):
             file_obj.write(build_book(book_type, title, ["Chapter"], ["Text"]))
 
     def change_preference(self, path, response,
-                          line_spacing=12, character_spacing=8):
+                          line_spacing=12, character_spacing=-2):
         dialog = MagicMock()
         dialog.run.return_value = response
         chooser = MagicMock()
@@ -130,17 +130,26 @@ class BookshelfPreferenceTests(unittest.TestCase):
     def test_spacing_preferences_are_applied_and_persisted(self):
         self.change_preference(
             self.old_path, Gtk.ResponseType.OK,
-            line_spacing=20, character_spacing=10)
+            line_spacing=20, character_spacing=-4)
 
         self.assertEqual(self.app.config[config.ENTRY_LINE_SPACING], 20)
         self.assertEqual(
-            self.app.config[config.ENTRY_CHARACTER_SPACING], 10)
-        self.app.pdb_canvas.set_spacing.assert_called_once_with(20, 10)
+            self.app.config[config.ENTRY_CHARACTER_SPACING], -4)
+        self.app.pdb_canvas.set_spacing.assert_called_once_with(20, -4)
 
         saved = config.Config(self.app.config.filename)
         saved.load()
         self.assertEqual(saved[config.ENTRY_LINE_SPACING], 20)
-        self.assertEqual(saved[config.ENTRY_CHARACTER_SPACING], 10)
+        self.assertEqual(saved[config.ENTRY_CHARACTER_SPACING], -4)
+
+    def test_preference_dialog_accepts_negative_character_spacing(self):
+        builder = Gtk.Builder()
+        builder.add_from_file(os.path.join(
+            os.path.dirname(mainwindow.__file__), "preference_dialog.glade"))
+        spin = builder.get_object("character_spacing_spin")
+        spin.set_value(-4)
+        self.assertEqual(spin.get_value_as_int(), -4)
+        builder.get_object("dialog1").destroy()
 
     def test_shelf_path_expands_home_directory(self):
         with patch.dict(os.environ, {"HOME": self.temp.name}):
