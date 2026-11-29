@@ -2,7 +2,10 @@ import os
 import tempfile
 import unittest
 
-from pymbook.config import Config, ENTRY_WIDTH
+from pymbook.config import (
+    Config, ENTRY_WIDTH, ENTRY_LINE_SPACING, ENTRY_CHARACTER_SPACING,
+    DEFAULT_LINE_SPACING, DEFAULT_CHARACTER_SPACING,
+)
 from pymbook.pageddatasource import PagedDataSource
 from pymbook.utils import (
     convert_columns_to_pages, convert_pdb_to_pages, find_page_for_offset,
@@ -23,11 +26,39 @@ class ReaderUtilityTests(unittest.TestCase):
             config = Config(filename)
             config.load()
             config[ENTRY_WIDTH] = 800
+            config[ENTRY_LINE_SPACING] = 16
+            config[ENTRY_CHARACTER_SPACING] = -2
             config.save()
 
             restored = Config(filename)
             restored.load()
             self.assertEqual(restored[ENTRY_WIDTH], 800)
+            self.assertEqual(restored[ENTRY_LINE_SPACING], 16)
+            self.assertEqual(restored[ENTRY_CHARACTER_SPACING], -2)
+
+    def test_spacing_defaults_are_provided_for_existing_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            filename = os.path.join(directory, "pymbook.conf")
+            with open(filename, "w", encoding="utf-8") as config_file:
+                config_file.write("[mbook]\nwidth = 700\n")
+
+            config = Config(filename)
+            config.load()
+            self.assertEqual(
+                config[ENTRY_LINE_SPACING], DEFAULT_LINE_SPACING)
+            self.assertEqual(
+                config[ENTRY_CHARACTER_SPACING],
+                DEFAULT_CHARACTER_SPACING)
+
+    def test_existing_zero_character_spacing_is_preserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            filename = os.path.join(directory, "pymbook.conf")
+            with open(filename, "w", encoding="utf-8") as config_file:
+                config_file.write("[mbook]\ncharacter_spacing = 0\n")
+
+            config = Config(filename)
+            config.load()
+            self.assertEqual(config[ENTRY_CHARACTER_SPACING], 0)
 
     def test_page_source_moves_and_clamps_at_page_boundaries(self):
         source = PagedDataSource([["first"], ["second"]])

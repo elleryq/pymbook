@@ -27,6 +27,8 @@ ENTRY_WIDTH = "width"
 ENTRY_HEIGHT = "height"
 ENTRY_FONT_NAME = "font_name"
 ENTRY_FONT_SIZE = "font_size"
+ENTRY_LINE_SPACING = "line_spacing"
+ENTRY_CHARACTER_SPACING = "character_spacing"
 ENTRY_CURRENT_PDB = "current_pdb"
 ENTRY_CURRENT_CHAPTER = "current_chapter"
 ENTRY_CURRENT_PAGE = "current_page"
@@ -39,6 +41,8 @@ STATE_READING = "Reading"
 
 DEFAULT_FONT_NAME = "文泉驛微米黑"
 DEFAULT_FONT_SIZE = 16
+DEFAULT_LINE_SPACING = 12
+DEFAULT_CHARACTER_SPACING = -2
 DEFAULT_WIDTH = 640
 DEFAULT_HEIGHT = 480
 DEFAULT_SHELF_PATH = "~/download/"
@@ -50,12 +54,16 @@ DEFAULT_CONFIG_CONTENT = """
 %s = %d
 %s = %s
 %s = %d
+%s = %d
+%s = %d
 %s = %s
 """ % ( ENTRY_SHELF_PATH, DEFAULT_SHELF_PATH, 
         ENTRY_WIDTH, DEFAULT_WIDTH, 
         ENTRY_HEIGHT, DEFAULT_HEIGHT,
         ENTRY_FONT_NAME, DEFAULT_FONT_NAME,
         ENTRY_FONT_SIZE, DEFAULT_FONT_SIZE,
+        ENTRY_LINE_SPACING, DEFAULT_LINE_SPACING,
+        ENTRY_CHARACTER_SPACING, DEFAULT_CHARACTER_SPACING,
         ENTRY_STATE, DEFAULT_STATE)
 
 SECTION = 'mbook'
@@ -69,12 +77,11 @@ class Config(object):
 
     def load(self):
         self.config = configparser.RawConfigParser()
+        self.config.read_file(io.StringIO(DEFAULT_CONFIG_CONTENT))
         filename = os.path.expanduser(self.filename)
         if os.path.exists(filename):
             with open(filename, encoding="utf-8") as config_file:
                 self.config.read_file(config_file)
-        else:
-            self.config.read_file(io.StringIO(DEFAULT_CONFIG_CONTENT))
 
     def save(self):
         filename = os.path.expanduser(self.filename)
@@ -88,6 +95,7 @@ class Config(object):
         if not self.config.has_option( SECTION, key ):
             return None
         if key in ( ENTRY_WIDTH, ENTRY_HEIGHT, ENTRY_FONT_SIZE,
+                ENTRY_LINE_SPACING, ENTRY_CHARACTER_SPACING,
                 ENTRY_CURRENT_CHAPTER, ENTRY_CURRENT_PAGE ):
             return self.config.getint( SECTION, key )
         else:

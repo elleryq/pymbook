@@ -124,6 +124,130 @@ class PDBCanvasResizeTests(unittest.TestCase):
         convert.assert_called_once()
         self.assertIsNot(canvas.source, pages)
 
+    def test_spacing_changes_page_layout_and_glyph_cells(self):
+        initialized, _ = Gtk.init_check([])
+        if not initialized:
+            self.skipTest("No GTK display is available")
+
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        canvas = PDBCanvas()
+        canvas.set_size_request(640, 480)
+        window.add(canvas)
+        window.show_all()
+        self.settle_gtk()
+
+        _, original_layout = canvas.get_page_layout()
+        base_width, base_height = canvas._get_cell_size()
+        canvas.set_spacing(20, 10)
+        _, spaced_layout = canvas.get_page_layout()
+        spaced_width, spaced_height = canvas._get_cell_size()
+
+        self.assertEqual(spaced_layout[4], 20)
+        self.assertEqual(spaced_layout[5], 10)
+        self.assertGreater(spaced_width, base_width)
+        self.assertGreater(spaced_height, base_height)
+        self.assertNotEqual(original_layout, spaced_layout)
+
+    def test_negative_spacing_reflows_and_preserves_reading_position(self):
+        initialized, _ = Gtk.init_check([])
+        if not initialized:
+            self.skipTest("No GTK display is available")
+
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        canvas = PDBCanvas()
+        canvas.set_size_request(640, 480)
+        window.add(canvas)
+        window.show_all()
+        self.settle_gtk()
+
+        canvas.set_spacing(12, 0)
+        _, original_height = canvas._get_cell_size()
+        canvas.set_pdb(LongBook())
+        canvas.set_chapter(1)
+        canvas.set_page(canvas.page + 1)
+        chapter, _, _, offset = canvas.source[canvas.page]
+        old_source = canvas.source
+
+        with patch.object(canvas, "redraw_canvas") as redraw:
+            canvas.set_spacing(12, -2)
+
+        _, new_height = canvas._get_cell_size()
+        self.assertEqual(new_height, original_height - 2)
+        self.assertIsNot(canvas.source, old_source)
+        self.assertEqual(canvas.source[canvas.page][0], chapter)
+        self.assertLessEqual(canvas.source[canvas.page][3], offset)
+        following = canvas.source[canvas.page + 1:]
+        if following and following[0][0] == chapter:
+            self.assertGreater(following[0][3], offset)
+        redraw.assert_called_once()
+
+    def test_extreme_negative_spacing_keeps_positive_safe_step(self):
+        initialized, _ = Gtk.init_check([])
+        if not initialized:
+            self.skipTest("No GTK display is available")
+
+        canvas = PDBCanvas()
+        canvas.set_spacing(12, -100)
+        _, height = canvas._get_cell_size()
+        context = canvas.create_pango_context()
+        from gi.repository import Pango
+        layout = Pango.Layout.new(context)
+        description = Pango.FontDescription(canvas.font_name)
+        description.set_absolute_size(canvas.font_size * Pango.SCALE)
+        layout.set_font_description(description)
+        layout.set_text("國", -1)
+        baseline = (layout.get_baseline() + Pango.SCALE - 1) // Pango.SCALE
+        self.assertGreaterEqual(height, baseline)
+
+    def test_default_spacing_renders_mixed_glyphs_without_overlap(self):
+        import cairo
+
+        initialized, _ = Gtk.init_check([])
+        if not initialized:
+            self.skipTest("No GTK display is available")
+
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        canvas = PDBCanvas()
+        canvas.set_size_request(640, 480)
+        window.add(canvas)
+        window.show_all()
+        self.settle_gtk()
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 640, 480)
+        context = cairo.Context(surface)
+        page = (0, 0, [list("國你。A，")], 0)
+        available_fonts = {
+            family.get_name()
+            for family in PangoCairo.FontMap.get_default().list_families()
+        }
+
+        for family, size in (("Noto Sans CJK TC", 16),
+                             ("Noto Serif CJK TC", 24)):
+            with self.subTest(font=family, size=size):
+                if family not in available_fonts:
+                    self.skipTest(f"{family} is unavailable")
+                canvas.set_font(f"{family} {size}")
+                _, layout = canvas.get_page_layout()
+                canvas.set_pdb(LongBook(), [page], layout)
+                ink_boxes = []
+
+                def record_layout(context, text_layout):
+                    _, y = context.get_current_point()
+                    ink, _ = text_layout.get_pixel_extents()
+                    ink_boxes.append((y + ink.y, y + ink.y + ink.height))
+
+                with patch("pymbook.pdbcanvas.PangoCairo.show_layout",
+                           side_effect=record_layout):
+                    canvas.expose(canvas, context)
+
+                self.assertEqual(len(ink_boxes), 5)
+                self.assertGreaterEqual(ink_boxes[0][0], 0)
+                self.assertLessEqual(ink_boxes[-1][1], 480)
+                for previous, current in zip(ink_boxes, ink_boxes[1:]):
+                    self.assertLessEqual(previous[1], current[0])
+
     def test_expose_renders_each_glyph_with_pango(self):
         import cairo
 
