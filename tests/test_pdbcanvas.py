@@ -218,10 +218,17 @@ class PDBCanvasResizeTests(unittest.TestCase):
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 640, 480)
         context = cairo.Context(surface)
         page = (0, 0, [list("國你。A，")], 0)
+        available_fonts = {
+            family.get_name()
+            for family in PangoCairo.FontMap.get_default().list_families()
+        }
 
-        for font in ("Noto Sans CJK TC 16", "Noto Serif CJK TC 24"):
-            with self.subTest(font=font):
-                canvas.set_font(font)
+        for family, size in (("Noto Sans CJK TC", 16),
+                             ("Noto Serif CJK TC", 24)):
+            with self.subTest(font=family, size=size):
+                if family not in available_fonts:
+                    self.skipTest(f"{family} is unavailable")
+                canvas.set_font(f"{family} {size}")
                 _, layout = canvas.get_page_layout()
                 canvas.set_pdb(LongBook(), [page], layout)
                 ink_boxes = []
