@@ -276,15 +276,7 @@ class MainWindow:
         self.bookshelf.set_books(books)
 
     def _book_layout(self):
-        rect = self.pdb_canvas.get_allocation()
-        font_size = self.pdb_canvas.font_size
-        cell_width = font_size + font_size // 4
-        cell_height = font_size + font_size // 3
-        columns = max(1, len(range(
-            rect.width - cell_width * 2, rect.x + cell_width, -cell_width)))
-        glyphs = max(1, len(range(
-            cell_height, rect.height - cell_height, cell_height)))
-        return (columns, glyphs), (rect.width, rect.height, font_size)
+        return self.pdb_canvas.get_page_layout()
 
     def _load_book_data(self, filename, page_dimensions, layout):
         book = pdb.PDBFile(filename).parse()

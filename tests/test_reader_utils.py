@@ -45,6 +45,27 @@ class ReaderUtilityTests(unittest.TestCase):
         self.assertEqual(convert_columns_to_pages([1, 2, 3], 2),
                          [[1, 2], [3]])
 
+    def test_text_pagination_preserves_glyphs_at_line_and_page_boundaries(self):
+        class BookWithLineBreaks:
+            chapters = 1
+
+            def chapter(self, chapter_number):
+                return "甲乙丙丁戊\n己庚辛壬癸\r\n子丑寅卯"
+
+        expected = "甲乙丙丁戊己庚辛壬癸子丑寅卯"
+        for columns in range(1, 5):
+            for glyphs in range(1, 5):
+                with self.subTest(columns=columns, glyphs=glyphs):
+                    pages = convert_pdb_to_pages(
+                        BookWithLineBreaks(), columns, glyphs)
+                    displayed = "".join(
+                        "".join(column)
+                        for _, _, page, _ in pages
+                        for column in page
+                    )
+
+                    self.assertEqual(displayed, expected)
+
     def test_reflow_finds_page_containing_the_same_text_offset(self):
         class LongBook:
             chapters = 1

@@ -7,11 +7,12 @@ try:
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
-    from gi.repository import Gdk, GLib, Gtk
+    gi.require_version("PangoCairo", "1.0")
+    from gi.repository import Gdk, GLib, Gtk, PangoCairo
 
     from pymbook.pdbcanvas import PDBCanvas
 except (ImportError, ValueError):
-    Gdk = GLib = Gtk = PDBCanvas = None
+    Gdk = GLib = Gtk = PangoCairo = PDBCanvas = None
 
 
 class LongBook:
@@ -91,12 +92,74 @@ class PDBCanvasResizeTests(unittest.TestCase):
         self.settle_gtk()
 
         book = LongBook()
-        rect = canvas.get_allocation()
         pages = [(0, 0, [["cached"]], 0)]
-        layout = (rect.width, rect.height, canvas.font_size)
+        _, layout = canvas.get_page_layout()
         with patch("pymbook.pdbcanvas.convert_pdb_to_pages") as convert:
             canvas.set_pdb(book, pages, layout)
 
         convert.assert_not_called()
         self.assertIs(canvas.source, pages)
         self.assertEqual(canvas.datasource.get_current_page(), pages[0])
+
+    def test_set_pdb_recalculates_pages_when_font_changes(self):
+        initialized, _ = Gtk.init_check([])
+        if not initialized:
+            self.skipTest("No GTK display is available")
+
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        canvas = PDBCanvas()
+        canvas.set_size_request(640, 480)
+        window.add(canvas)
+        window.show_all()
+        self.settle_gtk()
+
+        book = LongBook()
+        _, layout = canvas.get_page_layout()
+        pages = [(0, 0, [["cached"]], 0)]
+        canvas.set_font("Sans %d" % canvas.font_size)
+        with patch("pymbook.pdbcanvas.convert_pdb_to_pages") as convert:
+            canvas.set_pdb(book, pages, layout)
+
+        convert.assert_called_once()
+        self.assertIsNot(canvas.source, pages)
+
+    def test_expose_renders_each_glyph_with_pango(self):
+        import cairo
+
+        initialized, _ = Gtk.init_check([])
+        if not initialized:
+            self.skipTest("No GTK display is available")
+
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        canvas = PDBCanvas()
+        canvas.set_size_request(640, 480)
+        window.add(canvas)
+        window.show_all()
+        self.settle_gtk()
+
+        book = LongBook()
+        page = (0, 0, [["甲", "乙"]], 0)
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 640, 480)
+        context = cairo.Context(surface)
+        original_show_layout = PangoCairo.show_layout
+        rendered_text = []
+
+        def record_layout(context, text_layout):
+            rendered_text.append(text_layout.get_text())
+            ink, _ = text_layout.get_pixel_extents()
+            self.assertGreater(ink.width, 0)
+            self.assertGreater(ink.height, 0)
+            original_show_layout(context, text_layout)
+
+        with patch(
+                "pymbook.pdbcanvas.PangoCairo.show_layout",
+                side_effect=record_layout):
+            for font_size in (17, 18):
+                canvas.set_font("%s %d" % (canvas.font_name, font_size))
+                _, layout = canvas.get_page_layout()
+                canvas.set_pdb(book, [page], layout)
+                canvas.expose(canvas, context)
+
+        self.assertEqual(rendered_text, ["甲", "乙", "甲", "乙"])
