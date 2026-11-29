@@ -39,17 +39,21 @@ class PDBCanvas(PDBWidget):
         self.pdb = None
         self.chapter = 0
         self.page = 0
+        self.precomputed_pages = None
+        self.precomputed_layout = None
 
         self.connect("draw", self.expose)
         self.connect("scroll-event", self.scroll_event)
         self.connect("key-press-event", self.key_press)
         self.connect("size-allocate", self.configure)
 
-    def set_pdb(self, pdb):
+    def set_pdb(self, pdb, pages=None, layout=None):
         self.datasource = None
         self.source = []
         self.chapter = 0
         self.page = 0
+        self.precomputed_pages = pages
+        self.precomputed_layout = layout
         super(PDBCanvas, self).set_pdb(pdb)
 
     def set_chapter(self, chapter):
@@ -96,8 +100,15 @@ class PDBCanvas(PDBWidget):
             cell_height, rect.height - cell_height, cell_height)
         columns_in_page = max(1, len(self.x_pos_list))
         glyphs_in_column = max(1, len(self.y_pos_list))
-        self.source = convert_pdb_to_pages(
-            self.pdb, columns_in_page, glyphs_in_column)
+        layout = (rect.width, rect.height, self.font_size)
+        if (self.precomputed_pages is not None and
+                self.precomputed_layout == layout):
+            self.source = self.precomputed_pages
+        else:
+            self.source = convert_pdb_to_pages(
+                self.pdb, columns_in_page, glyphs_in_column)
+        self.precomputed_pages = None
+        self.precomputed_layout = None
         self.datasource = PagedDataSource(self.source)
         target_page = None
         if current_position:

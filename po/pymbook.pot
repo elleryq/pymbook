@@ -40,6 +40,10 @@ msgstr ""
 msgid "Cannot open specified pdb."
 msgstr ""
 
+#: ../pymbooklib/main_window.glade.h:20
+msgid "Loading..."
+msgstr ""
+
 #: ../pymbooklib/mainwindow.py:295
 msgid "Distributed under the GPL3."
 msgstr ""

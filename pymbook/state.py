@@ -64,6 +64,8 @@ class State( object ):
         if not filename:
             raise StateErrorException( state_name )
 
+        if (State.window.pdb_filename == filename and State.window.pdb):
+            return
         if State.window.open_pdb( filename ):
             State.window.pdb_filename = filename
         else:

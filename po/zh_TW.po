@@ -46,6 +46,9 @@ msgstr "無法讀取書架目錄。"
 msgid "No books found."
 msgstr "書架中沒有書籍。"
 
+msgid "Loading..."
+msgstr "載入中..."
+
 #: ../pymbooklib/mainwindow.py:295
 msgid "Distributed under the GPL3."
 msgstr "以 GPL3 散佈。"

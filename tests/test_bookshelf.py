@@ -45,6 +45,8 @@ class BookshelfPreferenceTests(unittest.TestCase):
             Gtk.main_iteration()
 
         self.app = mainwindow.MainWindow.__new__(mainwindow.MainWindow)
+        self.app.loading_book = False
+        self.app.shelf_loading = False
         self.app.window = self.window
         self.app.bookshelf = self.shelf
         self.app.config = config.Config(os.path.join(self.temp.name, "config"))
@@ -137,3 +139,60 @@ class BookshelfPreferenceTests(unittest.TestCase):
         message.return_value.destroy.assert_called_once()
         message.return_value.format_secondary_text.assert_called_once_with(
             "Access denied")
+
+
+@unittest.skipIf(Gtk is None, "GTK 3/PyGObject are unavailable")
+class MainWindowLoadingTests(unittest.TestCase):
+    def setUp(self):
+        initialized, _ = Gtk.init_check([])
+        if not initialized:
+            self.skipTest("No GTK display is available")
+
+        self.app = mainwindow.MainWindow.__new__(mainwindow.MainWindow)
+        self.app.loading_count = 0
+        self.app.loading_box = MagicMock()
+        self.app.loading_spinner = MagicMock()
+
+    def run_background_immediately(self, work, finished):
+        class ImmediateThread:
+            def __init__(self, target, daemon):
+                self.target = target
+
+            def start(self):
+                self.target()
+
+        with patch.object(mainwindow.threading, "Thread", ImmediateThread):
+            with patch.object(
+                    mainwindow.GLib, "idle_add",
+                    side_effect=lambda callback, *args: callback(*args)):
+                self.app._run_background(work, finished)
+
+    def test_success_clears_loading_indicator(self):
+        result = []
+        self.run_background_immediately(
+            lambda: "loaded",
+            lambda value, error: result.append((value, error)))
+
+        self.assertEqual(result, [("loaded", None)])
+        self.assertEqual(self.app.loading_count, 0)
+        self.app.loading_spinner.start.assert_called_once()
+        self.app.loading_spinner.stop.assert_called_once()
+        self.app.loading_box.show.assert_called_once()
+        self.app.loading_box.hide.assert_called_once()
+
+    def test_failure_clears_loading_indicator_and_returns_error(self):
+        error = OSError("unreadable book")
+        result = []
+
+        def fail():
+            raise error
+
+        with self.assertLogs(level="ERROR"):
+            self.run_background_immediately(
+                fail,
+                lambda value, failure: result.append((value, failure)))
+
+        self.assertEqual(result, [(None, error)])
+        self.assertEqual(self.app.loading_count, 0)
+        self.app.loading_spinner.stop.assert_called_once()
+        self.app.loading_box.hide.assert_called_once()
