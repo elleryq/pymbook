@@ -18,8 +18,8 @@ pymbook-make input.md output.updb --title "書名"
 ```
 
 也可在 pymbook 的「檔案」選單選擇「Create uPDB from Markdown」。Markdown 的
-第一層及第二層標題（`#` 與 `##`）會分別成為章節起點及章節標題；沒有標題的
-Markdown 則會使用指定書名作為唯一章節標題。
+第一層及第二層標題（`#` 與 `##`）都會建立章節，並以標題文字作為章節標題；
+沒有標題的 Markdown 則會使用指定書名作為唯一章節標題。
 
 ## 執行需求
 
@@ -34,19 +34,21 @@ Markdown 則會使用指定書名作為唯一章節標題。
 
 ## 安裝與啟動
 
-若作業系統仍提供 pymbook 套件，建議使用系統的套件管理器安裝。也可在已安裝上述相依套件的環境中，從原始碼目錄直接啟動：
+若作業系統仍提供 pymbook 套件，建議使用系統的套件管理器安裝。也可在已安裝上述相依套件的環境中，從原始碼根目錄啟動：
 
 ```sh
-./pymbook
+python3 -m pymbook
 ```
 
 啟動時開啟指定書籍：
 
 ```sh
-./pymbook /path/to/book.pdb
+python3 -m pymbook /path/to/book.pdb
 ```
 
-也可使用 `python3 ./pymbook /path/to/book.updb` 開啟 uPDB。未指定檔案時，可透過「開啟」對話框選擇書籍，或從書架載入書籍。
+也可指定 `.updb` 書籍。未指定檔案時，可透過「開啟」對話框選擇書籍，或從書架載入書籍。`pymbook` 現在是套件目錄，不能使用 `./pymbook` 直接執行。
+
+若使用系統套件安裝 PyGObject 和 Pycairo，請確認執行指令所用的 Python 可以載入這些套件；例如在 Debian/Ubuntu 可使用 `/usr/bin/python3 -m pymbook`。
 
 以原始碼安裝（需具備相依套件與建置工具）：
 
@@ -54,6 +56,7 @@ Markdown 則會使用指定書名作為唯一章節標題。
 python3 -m pip install .
 ```
 
+安裝後可執行 `pymbook`，或使用 `pymbook /path/to/book.pdb` 開啟書籍。
 系統套件管理器也可用來安裝 GTK 3、PyGObject、Pycairo 及建置工具等原生相依套件。
 
 ## 開發與套件建置

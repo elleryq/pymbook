@@ -7,14 +7,22 @@ package is available. To run from a source checkout, install:
 On Debian or Ubuntu, the runtime packages are `python3`, `python3-gi`,
 `gir1.2-gtk-3.0`, `python3-cairo`, and `python3-gi-cairo`.
 
-Run the reader from the repository root:
+Run the reader from the repository root (the book path is optional and
+may point to a .pdb or .updb file):
 
-    ./pymbook [path/to/book.pdb]
+    python3 -m pymbook [path/to/book.pdb]
+
+The pymbook directory is a Python package, not an executable. If the
+GTK bindings were installed using system packages, make sure the
+chosen Python can import them; on Debian or Ubuntu, for example, use
+`/usr/bin/python3 -m pymbook`.
 
 To install from source, install the runtime dependencies and Python
 build tools, then run:
 
     python3 -m pip install .
+
+After installation, run `pymbook` or `pymbook path/to/book.pdb`.
 
 Building translations and the desktop entry also requires `msgfmt`
 (gettext) and `intltool-merge`.
